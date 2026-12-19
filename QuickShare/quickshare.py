@@ -1124,7 +1124,9 @@ def start_ble_nudge():
     data = " ".join(f"0x{b:02x}" for b in bytes.fromhex("fc128e0142000000000000000000") + os.urandom(10))
     try:
         proc = subprocess.Popen(["bluetoothctl"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
-        proc.stdin.write(f"menu advertise\nuuids 0xfe2c\nservice 0xfe2c {data}\nback\nadvertise on\n")
+        # Service data only, as a broadcast (no flags, no UUID list): like RQuickShare, and it
+        # fits the 31-byte legacy advertisement (with both extras it was 35 and didn't).
+        proc.stdin.write(f"menu advertise\nservice 0xfe2c {data}\nback\nadvertise broadcast\n")
         proc.stdin.flush()
         return proc
     except OSError:
