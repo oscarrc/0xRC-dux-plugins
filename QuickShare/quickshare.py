@@ -545,7 +545,7 @@ class Daemon:
         self.search = True  # look for nearby devices at all
         self.downloads = None
         self.port = 0
-        self.publisher = self.browser = self.ble = None
+        self.publisher = self.browser = self.ble = self.ble_adv = None
         self.listener_task = None
         self.announced = 0.0
         self.counter = 0
@@ -606,13 +606,18 @@ class Daemon:
         that just started looking would drop us on the goodbye); the old one is
         withdrawn a few seconds later."""
         old, self.publisher = self.publisher, None
+        stop_ble_nudge(self.ble_adv)
+        self.ble_adv = None
         if self.visible and self.port:
             self.endpoint_id = new_endpoint_id()
             self.announced = time.monotonic()
+            info = endpoint_info(self.name)
             self.publisher = subprocess.Popen(
                 ["avahi-publish-service", service_name(self.endpoint_id), SERVICE_TYPE, str(self.port),
-                 "n=" + b64e(endpoint_info(self.name))],
+                 "n=" + b64e(info)],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # Same endpoint id and info over BLE, so the phone ties both to one device.
+            self.ble_adv = start_ble_advert("0xfef3", nearby_ble_advertisement(self.endpoint_id, info), "peripheral")
         if old:
             self.retiring.append(old)
             asyncio.get_running_loop().call_later(5 if self.publisher else 0, self._retire, old)
@@ -726,6 +731,9 @@ class Daemon:
             return
         if "Powered: yes" not in show:
             return
+        if self.visible and "ActiveInstances: 0x00" in show:
+            log("Bluetooth advertisement was dropped; re-announcing")
+            self.announce()
         if want_beacon and "ActiveInstances: 0x00" in show:
             log("Bluetooth beacon was dropped; restarting it")
             stop_ble_nudge(self.ble)
@@ -1117,20 +1125,42 @@ def parse_browse_line(line):
     return {"id": eid, "name": info["name"], "type": info["type"], "host": parts[7], "port": int(parts[8])}
 
 
-def start_ble_nudge():
-    """Android only starts advertising over mDNS after it sees this BLE beacon."""
+def start_ble_advert(uuid16, data, kind):
+    """Registers one BLE advertisement (service data under uuid16) through a
+    bluetoothctl kept running; stop it with stop_ble_nudge(). BlueZ sends it as an
+    extended advertisement when it doesn't fit in 31 bytes."""
     if not shutil.which("bluetoothctl"):
         return None
-    data = " ".join(f"0x{b:02x}" for b in bytes.fromhex("fc128e0142000000000000000000") + os.urandom(10))
+    hexdata = " ".join(f"0x{b:02x}" for b in data)
     try:
         proc = subprocess.Popen(["bluetoothctl"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
-        # Service data only, as a broadcast (no flags, no UUID list): like RQuickShare, and it
-        # fits the 31-byte legacy advertisement (with both extras it was 35 and didn't).
-        proc.stdin.write(f"menu advertise\nservice 0xfe2c {data}\nback\nadvertise broadcast\n")
+        proc.stdin.write(f"menu advertise\nservice {uuid16} {hexdata}\nback\nadvertise {kind}\n")
         proc.stdin.flush()
         return proc
     except OSError:
         return None
+
+
+def start_ble_nudge():
+    """Android only starts advertising over mDNS after it sees this BLE beacon.
+    Service data only, as a broadcast, like RQuickShare: fits a legacy advertisement."""
+    return start_ble_advert("0xfe2c", bytes.fromhex("fc128e0142000000000000000000") + os.urandom(10), "broadcast")
+
+
+SERVICE_ID_HASH = hashlib.sha256(b"NearbySharing").digest()[:3]  # FC 9F 5E
+
+
+def nearby_ble_advertisement(endpoint_id, info):
+    """What Google's own Quick Share receiver (Windows) advertises over BLE in
+    Everyone mode, from google/nearby: a Nearby Connections advertisement (v1,
+    P2P_POINT_TO_POINT) inside a BLE-medium advertisement (v2, socket v2, not fast).
+    Phones find receivers this way; mDNS alone is unreliable."""
+    inner = (bytes([0x23]) + SERVICE_ID_HASH + endpoint_id.encode() + bytes([len(info)]) + info
+             + bytes(6)      # Bluetooth MAC: none, we only take Wi-Fi LAN connections
+             + b"\x00"      # UWB address length
+             + b"\x00")     # extra field: not WebRTC-connectable
+    device_token = hashlib.sha256(str(random.getrandbits(32)).encode()).digest()[:2]
+    return bytes([(2 << 5) | (2 << 2)]) + SERVICE_ID_HASH + struct.pack(">I", len(inner)) + inner + device_token
 
 
 def stop_ble_nudge(proc):

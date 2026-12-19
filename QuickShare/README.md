@@ -49,7 +49,7 @@ ufw already lets mDNS discovery through by default.
 
 `quickshare.py` runs one background service per session, shared by every bar the widget is on. It listens on TCP port 45632 (or any free port if that one's taken; set `QUICKSHARE_PORT` to change it), advertises itself with `avahi-publish-service`, finds devices with `avahi-browse` (ignoring services published by this computer), and talks the Quick Share protocol: UKEY2 key exchange, then AES-256-CBC with HMAC-SHA256 for every frame. Each widget connects through `quickshare.py client`, which starts the service when needed; the service stops 30 seconds after the last widget goes away.
 
-While visible, it also listens over Bluetooth for the beacon a phone sends when its share sheet opens, and re-announces the computer right then; Android otherwise keeps showing an old announcement as a sleeping device ("Screen off"). This is what RQuickShare does too.
+While visible, it also advertises over Bluetooth Low Energy the way Google's own Quick Share for Windows does (a Nearby Connections advertisement, service `0xFEF3`, as an extended advertisement), since phones look for computers mainly over Bluetooth. It also listens over Bluetooth for the beacon a phone sends when its share sheet opens, and re-announces the computer right then; Android otherwise keeps showing an old announcement as a sleeping device ("Screen off"). This is what RQuickShare does too.
 
 Only Wi-Fi LAN transfers are supported (no Bluetooth or Wi-Fi Direct transfers), and Wi-Fi credentials can't be received.
 

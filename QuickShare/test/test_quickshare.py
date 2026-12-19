@@ -39,6 +39,20 @@ def test_names():
     assert qs.parse_browse_line(f"-;wlan0;IPv4;{qs.service_name('Zz99')};{qs.SERVICE_TYPE};local\n") == {"id": "Zz99", "lost": True}
 
 
+def test_ble_advertisement():
+    # Field by field, as google/nearby's BleAdvertisement parsers read it.
+    info = qs.endpoint_info("framework")
+    adv = qs.nearby_ble_advertisement("Ab12", info)
+    assert adv[0] == 0x48 and adv[1:4] == bytes.fromhex("fc9f5e")  # medium v2, socket v2, not fast
+    size = int.from_bytes(adv[4:8], "big")
+    inner, token = adv[8:8 + size], adv[8 + size:]
+    assert len(token) == 2
+    assert inner[0] == 0x23 and inner[1:4] == bytes.fromhex("fc9f5e") and inner[4:8] == b"Ab12"
+    assert inner[8] == len(info) and inner[9:9 + len(info)] == info
+    assert inner[9 + len(info):] == bytes(6) + b"\x00\x00"  # MAC, UWB length, extra field
+    assert len(adv) <= 251  # fits one extended advertisement
+
+
 def test_pin():
     # NearDrop treats key bytes as signed; 0xff must count as -1.
     assert qs.pin_code(bytes([0xff])) == "0001"
