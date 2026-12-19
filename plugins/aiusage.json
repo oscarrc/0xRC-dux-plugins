@@ -1,14 +1,23 @@
 {
     "id": "aiUsage",
     "name": "AI Usage",
-    "capabilities": ["desktop-widget"],
+    "capabilities": [
+        "desktop-widget"
+    ],
     "category": "monitoring",
     "repo": "https://github.com/oscarrc/0xRC-dux-plugins",
     "path": "AIUsage",
     "author": "oscarrc",
     "description": "Plan usage limits for Claude Code, Codex and opencode, styled like the System Monitor widget.",
-    "dependencies": ["python3"],
-    "compositors": ["any"],
-    "distro": ["any"],
-    "requires_dms": ">=1.2.0"
+    "dependencies": [
+        "python3"
+    ],
+    "compositors": [
+        "any"
+    ],
+    "distro": [
+        "any"
+    ],
+    "requires_dms": ">=1.2.0",
+    "screenshot": "https://github.com/oscarrc/0xRC-dux-plugins/raw/main/AIUsage/assets/screenshot.png"
 }
