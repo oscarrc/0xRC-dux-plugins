@@ -544,7 +544,8 @@ class Daemon:
         self.search = True  # look for nearby devices at all
         self.downloads = None
         self.port = 0
-        self.publisher = self.browser = self.ble = self.listener = None
+        self.publisher = self.browser = self.ble = None
+        self.listener_task = None
         self.announced = 0.0
         self.counter = 0
         self.idle_since = time.monotonic()
@@ -583,12 +584,20 @@ class Daemon:
 
     def apply_visibility(self):
         self.announce()
-        if self.visible and not self.listener:
-            asyncio.ensure_future(self._listen_for_senders())
-        elif not self.visible and self.listener:
-            self.listener.terminate()
-            self.listener = None
+        if self.visible:
+            self.start_listener(restart=False)
+        elif self.listener_task:
+            self.listener_task.cancel()
+            self.listener_task = None
         self.emit(self.state())
+
+    def start_listener(self, restart=True):
+        # The task is stored right away, so quick repeated calls can't start two.
+        if self.listener_task and not self.listener_task.done():
+            if not restart:
+                return
+            self.listener_task.cancel()
+        self.listener_task = asyncio.ensure_future(self._listen_for_senders())
 
     def announce(self):
         """(Re)publishes the service; a fresh announcement is what Android notices."""
@@ -617,20 +626,21 @@ class Daemon:
                 "bluetoothctl", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         except OSError:
             return
-        self.listener = proc
         proc.stdin.write(b"scan le\n")
         armed = False
-        async for raw in proc.stdout:
-            line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]|\[[^\]]*\]>\s*", "", raw.decode(errors="replace"))
-            if "ServiceData.0000fe2c" in line:
-                armed = True
-            elif armed:
-                armed = False
-                if line.strip().startswith("fc 12 8e") and self.visible and time.monotonic() - self.announced > 5:
-                    log("nearby phone is sharing, re-announcing")
-                    self.announce()
-        if self.listener is proc:
-            self.listener = None
+        try:
+            async for raw in proc.stdout:
+                line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]|\[[^\]]*\]>\s*", "", raw.decode(errors="replace"))
+                if "ServiceData.0000fe2c" in line:
+                    armed = True
+                elif armed:
+                    armed = False
+                    if line.strip().startswith("fc 12 8e") and self.visible and time.monotonic() - self.announced > 5:
+                        log("nearby phone is sharing, re-announcing")
+                        self.announce()
+        finally:
+            if proc.returncode is None:
+                proc.terminate()
 
     async def apply_scan(self):
         """With search on, browsing runs the whole time (devices are listed as soon as
@@ -682,6 +692,33 @@ class Daemon:
             elif dev.get("name"):
                 self.devices[dev["id"]] = self.known[dev["id"]] = dev
                 self.emit({"event": "device", **dev})
+        if proc is self.browser:
+            log("avahi-browse exited; restarting")
+            self.browser = None  # supervise() starts a new one
+
+    async def supervise(self):
+        """Restarts helpers that died: avahi-browse can exit, and a Bluetooth
+        power cycle silently drops the beacon and stops the listener's scan."""
+        if self.search and not self.browser:
+            await self.apply_scan()
+        want_beacon = self.ble is not None
+        if not (want_beacon or self.visible) or not shutil.which("bluetoothctl"):
+            return
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "bluetoothctl", "show", stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            show = (await asyncio.wait_for(proc.communicate(), 5))[0].decode(errors="replace")
+        except (OSError, asyncio.TimeoutError):
+            return
+        if "Powered: yes" not in show:
+            return
+        if want_beacon and "ActiveInstances: 0x00" in show:
+            log("Bluetooth beacon was dropped; restarting it")
+            stop_ble_nudge(self.ble)
+            self.ble = start_ble_nudge()
+        if self.visible and ("Discovering: no" in show or not self.listener_task or self.listener_task.done()):
+            log("Bluetooth scan stopped; restarting the listener")
+            self.start_listener()
 
     # -- inbound
 
@@ -1016,6 +1053,7 @@ class Daemon:
         try:
             while True:
                 await asyncio.sleep(5)
+                await self.supervise()
                 if not self.clients and not self.tasks and time.monotonic() - self.idle_since > 30:
                     return
         finally:
