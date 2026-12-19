@@ -1,18 +1,25 @@
 # 0xRC Dux plugins
 
-Plugins for [Dux Shell / DMS](https://github.com/AvengeMedia/DankMaterialShell). One folder per plugin.
+Plugins for [Dux Shell](https://github.com/duxlabs-dev/dux-shell). One folder per plugin.
 
 | Plugin | ID | Type | What it does |
 |---|---|---|---|
-| [AIUsage](AIUsage) | `aiUsage` | Desktop widget | Plan usage for Claude Code, Codex and opencode, styled like the System Monitor widget |
+| [AI Usage](AIUsage) | `aiUsage` | Desktop widget | Plan usage for Claude Code, Codex and opencode, styled like the System Monitor widget |
 
 ## Install
 
-```sh
-./link.sh
-```
+This repo is a DMS plugin registry. In Settings → Plugins → Manage Registries, add:
 
-Symlinks each plugin into `~/.config/DankMaterialShell/plugins/<id>` and asks the shell to rescan. Then enable the plugin in Settings → Plugins and add the widget from Desktop widgets. Edits in this repo apply live; reload with `dms ipc call plugins reload <id>`.
+- **Name:** `0xrc`
+- **URL:** `https://github.com/oscarrc/0xRC-dux-plugins.git`
+
+The plugins then show up in the plugin browser next to the official ones (or `dms plugins install <id>`).
+
+## Adding a plugin
+
+1. Put the plugin in its own folder at the repo root, with a `plugin.json`.
+2. Add `plugins/<name>.json` pointing at it: same `id` and `name` as its `plugin.json`, `"repo": "https://github.com/oscarrc/0xRC-dux-plugins"`, `"path": "<folder>"`. Fields follow the [official registry schema](https://github.com/duxlabs-dev/dux-plugin-registry/blob/master/CONTRIBUTING.md).
+3. Push. DMS pulls registries at most every 5 minutes; installed plugins update with `dms plugins update`.
 
 ## AIUsage
 
@@ -20,6 +27,6 @@ Symlinks each plugin into `~/.config/DankMaterialShell/plugins/<id>` and asks th
 - **Codex**: limits from the newest `~/.codex/sessions` log. Codex only writes them during a session, so the tile shows how old they are.
 - **opencode**: tokens and cost from `~/.local/share/opencode/opencode.db` (read-only).
 
-`AIUsage/ai-usage.py` prints the data as JSON and can be run on its own (`./AIUsage/ai-usage.py claude codex`).
+Needs `python3`. `AIUsage/ai-usage.py` prints the data as JSON and can be run on its own (`./AIUsage/ai-usage.py claude codex`).
 
 Logos: [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons) (MIT).
