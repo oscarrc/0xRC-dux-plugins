@@ -12,6 +12,15 @@ Send and receive files, links and text between your Linux desktop and Android ph
 
 Phones only show up while they are discoverable: on Android, open Quick Share and set visibility to *Everyone* (or *Your devices* if they're signed into the same account), on the same Wi-Fi as the computer.
 
+## Known limitations
+
+Discovery is unreliable on Android's side, in both directions; RQuickShare behaves the same on the same hardware. Android looks for computers in short bursts and doesn't always pick up the announcement.
+
+- If the phone doesn't list this computer, turn visibility off and on again in the popout, or reopen the phone's share sheet.
+- If the computer doesn't list the phone, turn the phone's Quick Share visibility off and on again.
+
+Once both see each other, transfers work in both directions.
+
 ## Install
 
 Add the registry `https://github.com/oscarrc/0xRC-dux-plugins.git` in Settings → Plugins → Manage Registries, then install **Quick Share** from the plugin browser (or `dms plugins install quickShare`) and add it to your bar.
