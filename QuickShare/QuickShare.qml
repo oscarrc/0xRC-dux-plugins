@@ -243,8 +243,39 @@ PluginComponent {
             implicitHeight: root.popoutHeight
             Component.onDestruction: root.pendingFiles = []
 
+            // Footer: device search switch, pinned to the bottom of the popout.
+            Rectangle {
+                id: footer
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 52
+                radius: Theme.cornerRadius
+                color: Theme.surfaceContainerHigh
+
+                StyledText {
+                    anchors.left: parent.left
+                    anchors.leftMargin: Theme.spacingM
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Search nearby devices"
+                    color: Theme.surfaceText
+                }
+                DToggle {
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.spacingM
+                    anchors.verticalCenter: parent.verticalCenter
+                    hideText: true
+                    checked: root.wantSearch
+                    onToggled: on => root.pluginService.savePluginData(root.pluginId, "search", on)
+                }
+            }
+
             Flickable {
-                anchors.fill: parent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: footer.top
+                anchors.bottomMargin: Theme.spacingS
                 contentHeight: col.implicitHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
@@ -428,26 +459,18 @@ PluginComponent {
                         }
                     }
 
-                    // Nearby devices, with the search switch.
+                    // Nearby devices; the search switch is in the footer.
                     Item {
                         width: parent.width
-                        height: 36
+                        height: 28
                         StyledText {
                             anchors.left: parent.left
                             anchors.leftMargin: Theme.spacingS
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.bottom: parent.bottom
                             text: "Nearby devices"
                             font.pixelSize: Theme.fontSizeSmall
                             font.weight: Theme.fontWeightMedium
                             color: Theme.surfaceVariantText
-                        }
-                        DToggle {
-                            anchors.right: parent.right
-                            anchors.rightMargin: Theme.spacingS
-                            anchors.verticalCenter: parent.verticalCenter
-                            hideText: true
-                            checked: root.wantSearch
-                            onToggled: on => root.pluginService.savePluginData(root.pluginId, "search", on)
                         }
                     }
 
@@ -457,7 +480,7 @@ PluginComponent {
                         leftPadding: Theme.spacingS
                         rightPadding: Theme.spacingS
                         wrapMode: Text.WordWrap
-                        text: "Search is off. Turn it on to find devices to send to; receiving still works."
+                        text: "Search is off. Turn on Search nearby devices below to find devices to send to; receiving still works."
                         font.pixelSize: Theme.fontSizeSmall
                         color: Theme.surfaceVariantText
                     }

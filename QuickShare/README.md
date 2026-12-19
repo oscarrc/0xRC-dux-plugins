@@ -32,7 +32,7 @@ ufw already lets mDNS discovery through by default.
 ## Settings
 
 - **Visible to nearby devices**: same as the popout toggle. Sending works either way.
-- **Search for nearby devices**: same as the switch next to *Nearby devices*. Off stops Wi-Fi discovery and the Bluetooth beacon; receiving still works.
+- **Search nearby devices**: same as the switch at the bottom of the popout. Off stops Wi-Fi discovery and the Bluetooth beacon; receiving still works.
 - **Device name**: what phones see. Empty uses the hostname.
 - **Save received files to**: empty uses your XDG Downloads folder.
 
