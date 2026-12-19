@@ -13,6 +13,13 @@ PluginSettings {
         defaultValue: true
     }
 
+    ToggleSetting {
+        settingKey: "search"
+        label: "Search for nearby devices"
+        description: "Look for phones to send to (Wi-Fi discovery, and a Bluetooth beacon while the popout is open). Receiving works either way."
+        defaultValue: true
+    }
+
     StringSetting {
         settingKey: "deviceName"
         label: "Device name"

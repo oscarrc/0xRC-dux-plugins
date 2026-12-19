@@ -541,6 +541,7 @@ class Daemon:
         self.endpoint_id = "".join(random.choices(string.ascii_letters + string.digits, k=4))
         self.name = socket.gethostname()
         self.visible = False
+        self.search = True  # look for nearby devices at all
         self.downloads = None
         self.port = 0
         self.publisher = self.browser = self.ble = self.listener = None
@@ -560,7 +561,7 @@ class Daemon:
 
     def state(self):
         return {"event": "state", "visible": self.visible, "name": self.name,
-                "scanning": self.scanning(), "port": self.port}
+                "search": self.search, "scanning": self.scanning(), "port": self.port}
 
     def scanning(self):
         return any(c["scan"] for c in self.clients.values())
@@ -632,13 +633,24 @@ class Daemon:
             self.listener = None
 
     async def apply_scan(self):
-        """Browsing runs the whole time (devices are listed as soon as the popout
-        opens); the Bluetooth beacon that wakes Android only while a popout is open."""
-        if self.scanning() and not self.ble:
+        """With search on, browsing runs the whole time (devices are listed as soon as
+        the popout opens); the Bluetooth beacon that wakes Android only while a popout is open."""
+        if self.search and not self.browser:
+            self.browser = await asyncio.create_subprocess_exec(
+                "avahi-browse", "-rpkl", SERVICE_TYPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            asyncio.ensure_future(self._browse(self.browser))
+        elif not self.search and self.browser:
+            self.browser.terminate()
+            self.browser = None
+            for dev_id in list(self.devices):
+                self.emit({"event": "device_lost", "id": dev_id})
+            self.devices.clear()
+        beacon = self.search and self.scanning()
+        if beacon and not self.ble:
             self.ble = start_ble_nudge()
             for dev in list(self.devices.values()):
                 asyncio.ensure_future(self._probe(dev))
-        elif not self.scanning() and self.ble:
+        elif not beacon and self.ble:
             stop_ble_nudge(self.ble)
             self.ble = None
         self.emit(self.state())
@@ -659,6 +671,8 @@ class Daemon:
 
     async def _browse(self, proc):
         async for raw in proc.stdout:
+            if proc is not self.browser:  # search was turned off; ignore what it flushes on exit
+                break
             dev = parse_browse_line(raw.decode(errors="replace"))
             if not dev or dev["id"] == self.endpoint_id:
                 continue
@@ -965,6 +979,9 @@ class Daemon:
                 self.downloads = os.path.expanduser(c["downloads"]) if c["downloads"] else None
             if changed:
                 self.apply_visibility()
+            if "search" in c and bool(c["search"]) != self.search:
+                self.search = bool(c["search"])
+                await self.apply_scan()
         elif cmd == "scan":
             self.clients[writer]["scan"] = bool(c.get("on"))
             await self.apply_scan()
@@ -995,9 +1012,7 @@ class Daemon:
         if os.path.exists(SOCKET_PATH):
             os.unlink(SOCKET_PATH)
         await asyncio.start_unix_server(self.on_client, SOCKET_PATH)
-        self.browser = await asyncio.create_subprocess_exec(
-            "avahi-browse", "-rpkl", SERVICE_TYPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        asyncio.ensure_future(self._browse(self.browser))
+        await self.apply_scan()
         try:
             while True:
                 await asyncio.sleep(5)
@@ -1006,9 +1021,7 @@ class Daemon:
         finally:
             self.visible = False
             self.apply_visibility()
-            self.browser.terminate()
-            for c in self.clients.values():
-                c["scan"] = False
+            self.search = False
             await self.apply_scan()
 
 

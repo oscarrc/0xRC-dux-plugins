@@ -24,6 +24,7 @@ PluginComponent {
     property string pickerDevice: ""
 
     readonly property bool wantVisible: pluginData.visible ?? true
+    readonly property bool wantSearch: pluginData.search ?? true
     readonly property var deviceList: Object.values(devices).sort((a, b) => a.name.localeCompare(b.name))
     readonly property var transferList: Object.values(transfers).sort((a, b) => Number(b.id) - Number(a.id))
     readonly property var active: transferList.filter(t => ["connecting", "asking", "waiting", "receiving", "sending"].includes(t.state))
@@ -37,7 +38,7 @@ PluginComponent {
     }
 
     function configure() {
-        send({ cmd: "config", visible: wantVisible, name: (pluginData.deviceName || "").trim(), downloads: (pluginData.downloads || "").trim() });
+        send({ cmd: "config", visible: wantVisible, search: wantSearch, name: (pluginData.deviceName || "").trim(), downloads: (pluginData.downloads || "").trim() });
     }
 
     function setVisible(on) {
@@ -427,23 +428,42 @@ PluginComponent {
                         }
                     }
 
-                    // Nearby devices; scanning runs only while this popout is open.
+                    // Nearby devices, with the search switch.
                     Item {
                         width: parent.width
-                        height: 28
+                        height: 36
                         StyledText {
                             anchors.left: parent.left
                             anchors.leftMargin: Theme.spacingS
-                            anchors.bottom: parent.bottom
+                            anchors.verticalCenter: parent.verticalCenter
                             text: "Nearby devices"
                             font.pixelSize: Theme.fontSizeSmall
                             font.weight: Theme.fontWeightMedium
                             color: Theme.surfaceVariantText
                         }
+                        DToggle {
+                            anchors.right: parent.right
+                            anchors.rightMargin: Theme.spacingS
+                            anchors.verticalCenter: parent.verticalCenter
+                            hideText: true
+                            checked: root.wantSearch
+                            onToggled: on => root.pluginService.savePluginData(root.pluginId, "search", on)
+                        }
                     }
 
                     StyledText {
-                        visible: root.deviceList.length === 0
+                        visible: !root.wantSearch
+                        width: parent.width
+                        leftPadding: Theme.spacingS
+                        rightPadding: Theme.spacingS
+                        wrapMode: Text.WordWrap
+                        text: "Search is off. Turn it on to find devices to send to; receiving still works."
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.surfaceVariantText
+                    }
+
+                    StyledText {
+                        visible: root.wantSearch && root.deviceList.length === 0
                         width: parent.width
                         leftPadding: Theme.spacingS
                         rightPadding: Theme.spacingS
@@ -454,7 +474,7 @@ PluginComponent {
                     }
 
                     Repeater {
-                        model: root.deviceList
+                        model: root.wantSearch ? root.deviceList : []
 
                         Rectangle {
                             id: dev
