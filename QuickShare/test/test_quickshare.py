@@ -50,6 +50,9 @@ def test_ble_advertisement():
     assert inner[0] == 0x23 and inner[1:4] == bytes.fromhex("fc9f5e") and inner[4:8] == b"Ab12"
     assert inner[8] == len(info) and inner[9:9 + len(info)] == info
     assert inner[9 + len(info):] == bytes(6) + b"\x00\x00"  # MAC, UWB length, extra field
+    mac = bytes.fromhex("acf23caf1110")
+    assert qs.nearby_ble_advertisement("Ab12", info, mac)[8 + 9 + len(info):][:6] == mac
+    assert qs.RFCOMM_UUID == "a82efa21-ae5c-3dde-9bbc-f16da7b16c5a"
     assert len(adv) <= 251  # fits one extended advertisement
 
 

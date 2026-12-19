@@ -25,7 +25,7 @@ Once both see each other, transfers work in both directions.
 
 Add the registry `https://github.com/oscarrc/0xRC-dux-plugins.git` in Settings → Plugins → Manage Registries, then install **Quick Share** from the plugin browser (or `dms plugins install quickShare`) and add it to your bar.
 
-Needs `python3`, `python-cryptography`, `avahi` with the daemon running, and `bluez` (`bluetoothctl`) with Bluetooth on. Android only starts its Wi-Fi discovery after it sees a Bluetooth beacon, which the widget sends while the popout is open.
+Needs `python3`, `python-cryptography`, `python-gobject`, `avahi` with the daemon running, and `bluez` (`bluetoothctl`) with Bluetooth on. Android only starts its Wi-Fi discovery after it sees a Bluetooth beacon, which the widget sends while the popout is open.
 
 Sending works through a firewall as is. To receive, the phone has to reach the computer on TCP port 45632, so a firewall must allow it. With ufw, limited to your home network (adjust the subnet):
 
@@ -49,9 +49,9 @@ ufw already lets mDNS discovery through by default.
 
 `quickshare.py` runs one background service per session, shared by every bar the widget is on. It listens on TCP port 45632 (or any free port if that one's taken; set `QUICKSHARE_PORT` to change it), advertises itself with `avahi-publish-service`, finds devices with `avahi-browse` (ignoring services published by this computer), and talks the Quick Share protocol: UKEY2 key exchange, then AES-256-CBC with HMAC-SHA256 for every frame. Each widget connects through `quickshare.py client`, which starts the service when needed; the service stops 30 seconds after the last widget goes away.
 
-While visible, it also advertises over Bluetooth Low Energy the way Google's own Quick Share for Windows does (a Nearby Connections advertisement, service `0xFEF3`, as an extended advertisement), since phones look for computers mainly over Bluetooth. It also listens over Bluetooth for the beacon a phone sends when its share sheet opens, and re-announces the computer right then; Android otherwise keeps showing an old announcement as a sleeping device ("Screen off"). This is what RQuickShare does too.
+While visible, it also advertises over Bluetooth Low Energy the way Google's own Quick Share for Windows does (a Nearby Connections advertisement, service `0xFEF3`, as an extended advertisement), since phones look for computers mainly over Bluetooth. The advertisement carries the computer's Bluetooth address, and the plugin registers Nearby's RFCOMM service with BlueZ (through D-Bus, which is what `python-gobject` is for): a phone that's sharing often drops off Wi-Fi, and then connects over Bluetooth instead. Without PyGObject only Wi-Fi connections are accepted.
 
-Only Wi-Fi LAN transfers are supported (no Bluetooth or Wi-Fi Direct transfers), and Wi-Fi credentials can't be received.
+Files come in over Wi-Fi LAN or Bluetooth (slow: no upgrade to Wi-Fi Direct), and go out over Wi-Fi LAN only. Wi-Fi credentials can't be received.
 
 ## Development
 
