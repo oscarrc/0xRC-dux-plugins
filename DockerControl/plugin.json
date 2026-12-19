@@ -1,0 +1,14 @@
+{
+    "id": "dockerControl",
+    "name": "Docker Control",
+    "description": "Docker manager for the bar: live container usage, start/stop/logs/shell, and cleanup of containers, images and volumes",
+    "version": "1.0.0",
+    "author": "oscarrc",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./DockerControl.qml",
+    "icon": "deployed_code",
+    "settings": "./Settings.qml",
+    "requires_dms": ">=1.2.0",
+    "permissions": ["settings_read", "settings_write", "process"]
+}

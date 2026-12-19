@@ -1,0 +1,15 @@
+{
+    "id": "dockerControl",
+    "name": "Docker Control",
+    "capabilities": ["dankbar-widget"],
+    "category": "utilities",
+    "repo": "https://github.com/oscarrc/0xRC-dux-plugins",
+    "path": "DockerControl",
+    "author": "oscarrc",
+    "description": "Docker manager for the bar: live container usage, start/stop/logs/shell, and cleanup of containers, images and volumes.",
+    "dependencies": ["docker"],
+    "compositors": ["any"],
+    "distro": ["any"],
+    "screenshot": "https://github.com/oscarrc/0xRC-dux-plugins/raw/main/DockerControl/assets/screenshot.png",
+    "requires_dms": ">=1.2.0"
+}
