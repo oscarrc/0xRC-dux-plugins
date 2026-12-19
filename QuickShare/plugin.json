@@ -1,0 +1,14 @@
+{
+    "id": "quickShare",
+    "name": "Quick Share",
+    "description": "Send and receive files, links and text with Android phones over Quick Share (Nearby Share), from the bar",
+    "version": "1.0.0",
+    "author": "oscarrc",
+    "type": "widget",
+    "capabilities": ["dankbar-widget"],
+    "component": "./QuickShare.qml",
+    "icon": "share",
+    "settings": "./Settings.qml",
+    "requires_dms": ">=1.2.0",
+    "permissions": ["settings_read", "settings_write", "process"]
+}

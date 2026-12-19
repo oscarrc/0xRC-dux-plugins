@@ -6,6 +6,7 @@ Plugins for [Dux Shell](https://github.com/duxlabs-dev/dux-shell). One folder pe
 |---|---|---|---|
 | [AI Usage](AIUsage) | `aiUsage` | Desktop widget | Plan usage for Claude Code, Codex and opencode, styled like the System Monitor widget |
 | [Docker Control](DockerControl) | `dockerControl` | Bar widget | Docker manager: live container usage, start/stop/logs/shell, cleanup of containers, images and volumes |
+| [Quick Share](QuickShare) | `quickShare` | Bar widget | Send and receive files, links and text with Android phones over Quick Share |
 
 ## Install
 
