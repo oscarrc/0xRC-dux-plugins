@@ -538,7 +538,8 @@ class Daemon:
         self.transfers = {}  # id -> transfer dict
         self.tasks = {}  # id -> asyncio task
         self.consent = {}  # id -> future
-        self.endpoint_id = "".join(random.choices(string.ascii_letters + string.digits, k=4))
+        self.endpoint_id = new_endpoint_id()
+        self.retiring = []  # old publishers, withdrawn shortly after a re-announce
         self.name = socket.gethostname()
         self.visible = False
         self.search = True  # look for nearby devices at all
@@ -600,20 +601,26 @@ class Daemon:
         self.listener_task = asyncio.ensure_future(self._listen_for_senders())
 
     def announce(self):
-        """(Re)publishes the service; a fresh announcement is what Android notices."""
-        if self.publisher:
-            self.publisher.terminate()
-            try:
-                self.publisher.wait(2)  # also lets avahi withdraw the name before it's reused
-            except subprocess.TimeoutExpired:
-                self.publisher.kill()
-            self.publisher = None
+        """(Re)publishes the service. A re-announce uses a new endpoint id, so it's a
+        brand-new service rather than goodbye-then-hello under the same name (a phone
+        that just started looking would drop us on the goodbye); the old one is
+        withdrawn a few seconds later."""
+        old, self.publisher = self.publisher, None
         if self.visible and self.port:
+            self.endpoint_id = new_endpoint_id()
             self.announced = time.monotonic()
             self.publisher = subprocess.Popen(
                 ["avahi-publish-service", service_name(self.endpoint_id), SERVICE_TYPE, str(self.port),
                  "n=" + b64e(endpoint_info(self.name))],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if old:
+            self.retiring.append(old)
+            asyncio.get_running_loop().call_later(5 if self.publisher else 0, self._retire, old)
+
+    def _retire(self, proc):
+        if proc in self.retiring:
+            self.retiring.remove(proc)
+            stop_process(proc)
 
     async def _listen_for_senders(self):
         """A phone opening its Quick Share sheet sends a BLE beacon (service 0xFE2C,
@@ -688,8 +695,15 @@ class Daemon:
                 continue
             if dev.get("lost"):
                 if self.devices.pop(dev["id"], None):
+                    log(f"lost {dev['id']}")
                     self.emit({"event": "device_lost", "id": dev["id"]})
             elif dev.get("name"):
+                # A phone gets a new id and port each time it turns visible; the old
+                # entry lingers in the mDNS cache and isn't reachable any more.
+                for old in [d for d in self.devices.values() if d["name"] == dev["name"] and d["id"] != dev["id"]]:
+                    self.forget(old["id"])
+                if dev["id"] not in self.devices:
+                    log(f"found {dev['name']} at {dev['host']}:{dev['port']}")
                 self.devices[dev["id"]] = self.known[dev["id"]] = dev
                 self.emit({"event": "device", **dev})
         if proc is self.browser:
@@ -1059,6 +1073,8 @@ class Daemon:
         finally:
             self.visible = False
             self.apply_visibility()
+            for proc in list(self.retiring):
+                self._retire(proc)
             self.search = False
             await self.apply_scan()
 
@@ -1068,6 +1084,18 @@ LOG_PATH = os.path.join(RUNTIME, "quickshare.log")
 
 def log(msg):
     print(time.strftime("%H:%M:%S"), msg, file=sys.stderr, flush=True)
+
+
+def new_endpoint_id():
+    return "".join(random.choices(string.ascii_letters + string.digits, k=4))
+
+
+def stop_process(proc):
+    proc.terminate()
+    try:
+        proc.wait(2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
 
 
 def parse_browse_line(line):
