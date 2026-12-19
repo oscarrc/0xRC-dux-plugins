@@ -7,7 +7,7 @@
     "path": "QuickShare",
     "author": "oscarrc",
     "description": "Send and receive files, links and text with Android phones over Quick Share, from the bar.",
-    "dependencies": ["python3", "python-cryptography", "python-gobject", "avahi", "bluez-utils"],
+    "dependencies": ["python3", "python-cryptography", "avahi", "bluez-utils"],
     "compositors": ["any"],
     "distro": ["any"],
     "screenshot": "https://github.com/oscarrc/0xRC-dux-plugins/raw/main/QuickShare/assets/screenshot.png",

@@ -28,7 +28,6 @@ import subprocess
 import sys
 import threading
 import time
-import uuid
 
 from cryptography.hazmat.primitives import hashes, padding
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -546,8 +545,9 @@ class Daemon:
         self.search = True  # look for nearby devices at all
         self.downloads = None
         self.port = 0
-        self.publisher = self.browser = self.ble = self.ble_adv = None
-        self.bt_mac = bytes(6)  # set once the RFCOMM server is registered
+        self.publisher = self.browser = self.ble = None
+        self.listener_task = None
+        self.announced = 0.0
         self.counter = 0
         self.idle_since = time.monotonic()
 
@@ -585,7 +585,20 @@ class Daemon:
 
     def apply_visibility(self):
         self.announce()
+        if self.visible:
+            self.start_listener(restart=False)
+        elif self.listener_task:
+            self.listener_task.cancel()
+            self.listener_task = None
         self.emit(self.state())
+
+    def start_listener(self, restart=True):
+        # The task is stored right away, so quick repeated calls can't start two.
+        if self.listener_task and not self.listener_task.done():
+            if not restart:
+                return
+            self.listener_task.cancel()
+        self.listener_task = asyncio.ensure_future(self._listen_for_senders())
 
     def announce(self):
         """(Re)publishes the service. A re-announce uses a new endpoint id, so it's a
@@ -593,17 +606,13 @@ class Daemon:
         that just started looking would drop us on the goodbye); the old one is
         withdrawn a few seconds later."""
         old, self.publisher = self.publisher, None
-        stop_ble_nudge(self.ble_adv)
-        self.ble_adv = None
         if self.visible and self.port:
             self.endpoint_id = new_endpoint_id()
-            info = endpoint_info(self.name)
+            self.announced = time.monotonic()
             self.publisher = subprocess.Popen(
                 ["avahi-publish-service", service_name(self.endpoint_id), SERVICE_TYPE, str(self.port),
-                 "n=" + b64e(info)],
+                 "n=" + b64e(endpoint_info(self.name))],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            # Same endpoint id and info over BLE, so the phone ties both to one device.
-            self.ble_adv = start_ble_advert("0xfef3", nearby_ble_advertisement(self.endpoint_id, info, self.bt_mac), "peripheral")
         if old:
             self.retiring.append(old)
             asyncio.get_running_loop().call_later(5 if self.publisher else 0, self._retire, old)
@@ -612,6 +621,33 @@ class Daemon:
         if proc in self.retiring:
             self.retiring.remove(proc)
             stop_process(proc)
+
+    async def _listen_for_senders(self):
+        """A phone opening its Quick Share sheet sends a BLE beacon (service 0xFE2C,
+        data fc 12 8e ...). Android treats an old announcement as a sleeping
+        device, so re-announce whenever such a beacon shows up (as RQuickShare does)."""
+        if not shutil.which("bluetoothctl"):
+            return
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "bluetoothctl", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError:
+            return
+        proc.stdin.write(b"scan le\n")
+        armed = False
+        try:
+            async for raw in proc.stdout:
+                line = re.sub(r"\x1b\[[0-9;]*[A-Za-z]|\[[^\]]*\]>\s*", "", raw.decode(errors="replace"))
+                if "ServiceData.0000fe2c" in line:
+                    armed = True
+                elif armed:
+                    armed = False
+                    if line.strip().startswith("fc 12 8e") and self.visible and time.monotonic() - self.announced > 5:
+                        log("nearby phone is sharing, re-announcing")
+                        self.announce()
+        finally:
+            if proc.returncode is None:
+                proc.terminate()
 
     async def apply_scan(self):
         """With search on, browsing runs the whole time (devices are listed as soon as
@@ -676,7 +712,7 @@ class Daemon:
 
     async def supervise(self):
         """Restarts helpers that died: avahi-browse can exit, and a Bluetooth
-        power cycle silently drops the advertisement and the beacon."""
+        power cycle silently drops the beacon and stops the listener's scan."""
         if self.search and not self.browser:
             await self.apply_scan()
         want_beacon = self.ble is not None
@@ -690,13 +726,13 @@ class Daemon:
             return
         if "Powered: yes" not in show:
             return
-        if self.visible and "ActiveInstances: 0x00" in show:
-            log("Bluetooth advertisement was dropped; re-announcing")
-            self.announce()
         if want_beacon and "ActiveInstances: 0x00" in show:
             log("Bluetooth beacon was dropped; restarting it")
             stop_ble_nudge(self.ble)
             self.ble = start_ble_nudge()
+        if self.visible and ("Discovering: no" in show or not self.listener_task or self.listener_task.done()):
+            log("Bluetooth scan stopped; restarting the listener")
+            self.start_listener()
 
     # -- inbound
 
@@ -736,12 +772,6 @@ class Daemon:
             self.tasks.pop(t["id"], None)
             self.consent.pop(t["id"], None)
             await conn.disconnect()
-
-    def on_rfcomm(self, sock):
-        async def handle():
-            reader, writer = await asyncio.open_connection(sock=sock)
-            await self.on_connection(reader, writer)
-        asyncio.ensure_future(handle())
 
     async def receive(self, conn, t):
         peer, pin = await asyncio.wait_for(server_handshake(conn), HANDSHAKE_TIMEOUT)
@@ -1033,9 +1063,6 @@ class Daemon:
         if os.path.exists(SOCKET_PATH):
             os.unlink(SOCKET_PATH)
         await asyncio.start_unix_server(self.on_client, SOCKET_PATH)
-        mac = start_rfcomm_server(asyncio.get_running_loop(), self.on_rfcomm)
-        if mac:
-            self.bt_mac = mac
         await self.apply_scan()
         try:
             while True:
@@ -1090,90 +1117,20 @@ def parse_browse_line(line):
     return {"id": eid, "name": info["name"], "type": info["type"], "host": parts[7], "port": int(parts[8])}
 
 
-def start_ble_advert(uuid16, data, kind):
-    """Registers one BLE advertisement (service data under uuid16) through a
-    bluetoothctl kept running; stop it with stop_ble_nudge(). BlueZ sends it as an
-    extended advertisement when it doesn't fit in 31 bytes."""
+def start_ble_nudge():
+    """Android only starts advertising over mDNS after it sees this BLE beacon."""
     if not shutil.which("bluetoothctl"):
         return None
-    hexdata = " ".join(f"0x{b:02x}" for b in data)
+    data = " ".join(f"0x{b:02x}" for b in bytes.fromhex("fc128e0142000000000000000000") + os.urandom(10))
     try:
         proc = subprocess.Popen(["bluetoothctl"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
-        proc.stdin.write(f"menu advertise\nservice {uuid16} {hexdata}\nback\nadvertise {kind}\n")
+        # Service data only, as a broadcast (no flags, no UUID list): like RQuickShare, and it
+        # fits the 31-byte legacy advertisement (with both extras it was 35 and didn't).
+        proc.stdin.write(f"menu advertise\nservice 0xfe2c {data}\nback\nadvertise broadcast\n")
         proc.stdin.flush()
         return proc
     except OSError:
         return None
-
-
-def start_ble_nudge():
-    """Android only starts advertising over mDNS after it sees this BLE beacon.
-    Service data only, as a broadcast, like RQuickShare: fits a legacy advertisement."""
-    return start_ble_advert("0xfe2c", bytes.fromhex("fc128e0142000000000000000000") + os.urandom(10), "broadcast")
-
-
-SERVICE_ID_HASH = hashlib.sha256(b"NearbySharing").digest()[:3]  # FC 9F 5E
-
-
-def nearby_ble_advertisement(endpoint_id, info, bt_mac=bytes(6)):
-    """What Google's own Quick Share receiver (Windows) advertises over BLE in
-    Everyone mode, from google/nearby: a Nearby Connections advertisement (v1,
-    P2P_POINT_TO_POINT) inside a BLE-medium advertisement (v2, socket v2, not fast).
-    Phones find receivers this way; mDNS alone is unreliable."""
-    inner = (bytes([0x23]) + SERVICE_ID_HASH + endpoint_id.encode() + bytes([len(info)]) + info
-             + bt_mac        # a phone off Wi-Fi connects here over RFCOMM; zeros: Wi-Fi LAN only
-             + b"\x00"      # UWB address length
-             + b"\x00")     # extra field: not WebRTC-connectable
-    device_token = hashlib.sha256(str(random.getrandbits(32)).encode()).digest()[:2]
-    return bytes([(2 << 5) | (2 << 2)]) + SERVICE_ID_HASH + struct.pack(">I", len(inner)) + inner + device_token
-
-
-# Nearby's RFCOMM service UUID for a service id: a name-based (v3) UUID of the id.
-RFCOMM_UUID = str(uuid.UUID(bytes=hashlib.md5(b"NearbySharing").digest(), version=3))
-RFCOMM_CHANNEL = 22  # any free one: the phone finds it through SDP
-PROFILE_XML = """<node><interface name="org.bluez.Profile1">
-<method name="Release"/>
-<method name="RequestDisconnection"><arg type="o" direction="in"/></method>
-<method name="NewConnection"><arg type="o" direction="in"/><arg type="h" direction="in"/><arg type="a{sv}" direction="in"/></method>
-</interface></node>"""
-
-
-def start_rfcomm_server(loop, on_socket):
-    """Registers Nearby's RFCOMM service with BlueZ, as Google's Windows app does: a
-    phone sharing drops off Wi-Fi and connects over Bluetooth to the address in our
-    BLE advertisement. Each connection's socket goes to on_socket on the asyncio
-    loop. Returns the adapter's address (6 bytes), or None without BlueZ/PyGObject."""
-    try:
-        from gi.repository import Gio, GLib
-        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
-        objects = bus.call_sync("org.bluez", "/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
-                                None, None, 0, -1, None).unpack()[0]
-        addr = next(o["org.bluez.Adapter1"]["Address"] for o in objects.values() if "org.bluez.Adapter1" in o)
-
-        def on_call(_conn, _sender, _path, _iface, method, params, inv):
-            if method == "NewConnection":
-                fd = inv.get_message().get_unix_fd_list().get(params.unpack()[1])
-                log(f"Bluetooth connection from {params.unpack()[0]}")
-                loop.call_soon_threadsafe(on_socket, socket.socket(fileno=fd))
-            inv.return_value(None)
-
-        bus.register_object("/quickshare/profile", Gio.DBusNodeInfo.new_for_xml(PROFILE_XML).interfaces[0],
-                            on_call, None, None)
-        # BlueZ only starts a server (and the SDP record phones look up) for an unknown UUID given a channel.
-        opts = {"Name": GLib.Variant("s", "Quick Share"), "Role": GLib.Variant("s", "server"),
-                "Channel": GLib.Variant("q", RFCOMM_CHANNEL),
-                "RequireAuthentication": GLib.Variant("b", False),  # Nearby uses insecure RFCOMM: no pairing
-                "RequireAuthorization": GLib.Variant("b", False)}
-        bus.call_sync("org.bluez", "/org/bluez", "org.bluez.ProfileManager1", "RegisterProfile",
-                      GLib.Variant("(osa{sv})", ("/quickshare/profile", RFCOMM_UUID, opts)), None, 0, -1, None)
-    except Exception as e:
-        log(f"no Bluetooth connections ({e}); phones must stay on Wi-Fi to send here")
-        return None
-    # The thread holds `bus`: GIO keeps the shared connection only while referenced,
-    # and BlueZ drops the profile when it closes.
-    threading.Thread(target=lambda: bus and GLib.MainLoop().run(), daemon=True).start()
-    log(f"accepting Bluetooth connections on {addr}")
-    return bytes.fromhex(addr.replace(":", ""))
 
 
 def stop_ble_nudge(proc):
