@@ -1,0 +1,14 @@
+{
+  "id": "aiUsage",
+  "name": "AI Usage",
+  "description": "Plan usage limits for Claude Code, Codex and opencode on your desktop",
+  "version": "1.0.0",
+  "author": "local",
+  "type": "desktop",
+  "capabilities": ["desktop-widget"],
+  "component": "./Widget.qml",
+  "icon": "monitoring",
+  "settings": "./Settings.qml",
+  "requires_dms": ">=1.2.0",
+  "permissions": ["settings_read", "settings_write"]
+}
