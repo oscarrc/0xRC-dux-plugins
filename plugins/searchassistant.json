@@ -1,0 +1,15 @@
+{
+    "id": "searchAssistant",
+    "name": "Search Assistant",
+    "capabilities": ["launcher"],
+    "category": "utilities",
+    "repo": "https://github.com/oscarrc/0xRC-dux-plugins",
+    "path": "SearchAssistant",
+    "author": "oscarrc",
+    "description": "Ask an AI from the launcher with $: LM Studio, OpenAI- or Anthropic-compatible APIs, or the Claude Code, Codex and opencode CLIs, in a conversation right in the search results.",
+    "dependencies": ["python3"],
+    "compositors": ["any"],
+    "distro": ["any"],
+    "screenshot": "https://github.com/oscarrc/0xRC-dux-plugins/raw/main/SearchAssistant/assets/screenshot.png",
+    "requires_dms": ">=1.4.0"
+}

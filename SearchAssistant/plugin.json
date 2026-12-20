@@ -1,0 +1,16 @@
+{
+    "id": "searchAssistant",
+    "name": "Search Assistant",
+    "description": "Ask an AI from the launcher: type $ and a question, the answer streams into the results. LM Studio, OpenAI- or Anthropic-compatible APIs.",
+    "version": "1.0.0",
+    "author": "oscarrc",
+    "icon": "smart_toy",
+    "type": "launcher",
+    "capabilities": ["launcher"],
+    "component": "./SearchAssistant.qml",
+    "settings": "./Settings.qml",
+    "trigger": "$",
+    "launcherSection": true,
+    "requires_dms": ">=1.4.0",
+    "permissions": ["settings_read", "settings_write", "process"]
+}
