@@ -204,7 +204,7 @@ Item {
         answer = "";
         thinking = "";
         model = "";
-        status = "Connecting…";
+        status = "Enter to stop";
         state_ = "working";
         const prov = setting("provider", "lmstudio");
         picker = "";
@@ -309,7 +309,6 @@ Item {
                     root.status = ev.status;
                 } else if (ev.model) {
                     root.model = ev.model;
-                    root.status = "Waiting for " + ev.model.split("/").pop() + "…";
                 } else if (ev.session) {
                     root.session = {
                         "provider": asker.environment.SA_PROVIDER,
@@ -432,7 +431,7 @@ Item {
                 return "Enter to send to " + who;
             }
 
-            implicitHeight: column.implicitHeight
+            implicitHeight: column.implicitHeight + Theme.spacingS
 
             // The launcher paints one surface behind the whole row. Take its look for the
             // conversation card and clear it, so the pickers sit below the card on the launcher's
@@ -457,7 +456,7 @@ Item {
                     const hl = a.highlightItem;
                     if (!ring && hl && hl.ring !== undefined) {
                         const id = root.pluginId;
-                        hl.opacity = Qt.binding(() => hl.card?.cardItem?.pluginId === id ? 0 : 1);
+                        hl.opacity = Qt.binding(() => hl.card && hl.card.cardItem && hl.card.cardItem.pluginId === id ? 0 : 1);
                         ring = hl;
                     }
                     for (const c of surface ? [] : a.children) {
@@ -610,6 +609,49 @@ Item {
                                         width: chat.width
                                         sourceComponent: msg.role === "user" ? userBubble : msg.role === "error" ? errorLine : assistantReply
                                         onLoaded: item.text = Qt.binding(() => msg.text ?? "")
+                                    }
+                                }
+
+                                // Three pulsing dots under the question until the reply or its reasoning starts.
+                                Row {
+                                    visible: root.running && root.answer === "" && !(root.state_ === "thinking" && root.thinking !== "")
+                                    leftPadding: Theme.spacingS
+                                    topPadding: Theme.spacingXS
+                                    bottomPadding: Theme.spacingXS
+                                    spacing: 5
+
+                                    Repeater {
+                                        model: 3
+
+                                        Rectangle {
+                                            required property int index
+                                            width: 7
+                                            height: 7
+                                            radius: 3.5
+                                            color: Theme.surfaceVariantText
+                                            opacity: 0.3
+
+                                            SequentialAnimation on opacity {
+                                                running: parent.visible
+                                                loops: Animation.Infinite
+                                                PauseAnimation {
+                                                    duration: index * 160
+                                                }
+                                                NumberAnimation {
+                                                    to: 1
+                                                    duration: 320
+                                                    easing.type: Easing.InOutSine
+                                                }
+                                                NumberAnimation {
+                                                    to: 0.3
+                                                    duration: 320
+                                                    easing.type: Easing.InOutSine
+                                                }
+                                                PauseAnimation {
+                                                    duration: (2 - index) * 160 + 200
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
