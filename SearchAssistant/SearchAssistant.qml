@@ -137,19 +137,9 @@ Item {
     readonly property string sectionIcon: "smart_toy"
     readonly property Component sectionCard: chatCard
 
-    // Live sections (our card) only render in the launcher's All mode. In the others, which the
-    // launcher remembers once picked, offer a row that switches to All and asks again.
+    // Everything shows in the live section card (getSectionItems).
     function getItems(query) {
-        if (SessionData.launcherLastMode === "all")
-            return [];
-        return [{
-                name: "Show answers in All",
-                comment: "Search Assistant answers appear in the launcher's All mode",
-                icon: "material:smart_toy",
-                action: "all",
-                _preScored: 1000,  // always listed, whatever the question
-                fullQuery: triggerText() + query
-            }];
+        return [];
     }
 
     function getSectionItems(fullQuery) {
@@ -172,12 +162,6 @@ Item {
     }
 
     function executeItem(item) {
-        if (item.action === "all") {
-            SessionData.setLauncherLastMode("all");
-            // The launcher closes after this row; reopen it once it has.
-            Quickshell.execDetached(["sh", "-c", 'sleep 0.4; exec dms ipc call spotlight openQuery "$1"', "sh", item.fullQuery]);
-            return;
-        }
         if (running)
             stop();
         else if (query)

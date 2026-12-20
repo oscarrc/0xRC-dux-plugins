@@ -14,7 +14,7 @@ Ask an AI from the DMS launcher: your local [LM Studio](https://lmstudio.ai) mod
 
 Needs `python3`. For LM Studio (the package or the AppImage), open it once so its `lms` command is installed in `~/.lmstudio/bin`; if the local server isn't running, the plugin starts it.
 
-The conversation shows in the Spotlight launcher's **All** mode, the only one where DMS draws plugin cards. In another mode, `$` offers a row that switches to All.
+The conversation shows in the Spotlight launcher's **All** mode (floating or not), the only one where DMS draws plugin cards.
 
 ## Settings
 
