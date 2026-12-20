@@ -612,49 +612,6 @@ Item {
                                     }
                                 }
 
-                                // Three pulsing dots under the question until the reply or its reasoning starts.
-                                Row {
-                                    visible: root.running && root.answer === "" && !(root.state_ === "thinking" && root.thinking !== "")
-                                    leftPadding: Theme.spacingS
-                                    topPadding: Theme.spacingXS
-                                    bottomPadding: Theme.spacingXS
-                                    spacing: 5
-
-                                    Repeater {
-                                        model: 3
-
-                                        Rectangle {
-                                            required property int index
-                                            width: 7
-                                            height: 7
-                                            radius: 3.5
-                                            color: Theme.surfaceVariantText
-                                            opacity: 0.3
-
-                                            SequentialAnimation on opacity {
-                                                running: parent.visible
-                                                loops: Animation.Infinite
-                                                PauseAnimation {
-                                                    duration: index * 160
-                                                }
-                                                NumberAnimation {
-                                                    to: 1
-                                                    duration: 320
-                                                    easing.type: Easing.InOutSine
-                                                }
-                                                NumberAnimation {
-                                                    to: 0.3
-                                                    duration: 320
-                                                    easing.type: Easing.InOutSine
-                                                }
-                                                PauseAnimation {
-                                                    duration: (2 - index) * 160 + 200
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
                                 // The reasoning as it streams, one line at a time: each new line slides up into view.
                                 Row {
                                     visible: root.state_ === "thinking" && root.thinking !== ""
@@ -725,6 +682,49 @@ Item {
                                     onLoaded: {
                                         item.text = Qt.binding(() => root.answer);
                                         item.live = true;
+                                    }
+                                }
+
+                                // Three pulsing dots at the end until the run is over, so a pause between steps doesn't look finished.
+                                Row {
+                                    visible: root.running && !(root.state_ === "thinking" && root.thinking !== "")
+                                    leftPadding: Theme.spacingS
+                                    topPadding: Theme.spacingXS
+                                    bottomPadding: Theme.spacingXS
+                                    spacing: 5
+
+                                    Repeater {
+                                        model: 3
+
+                                        Rectangle {
+                                            required property int index
+                                            width: 7
+                                            height: 7
+                                            radius: 3.5
+                                            color: Theme.surfaceVariantText
+                                            opacity: 0.3
+
+                                            SequentialAnimation on opacity {
+                                                running: parent.visible
+                                                loops: Animation.Infinite
+                                                PauseAnimation {
+                                                    duration: index * 160
+                                                }
+                                                NumberAnimation {
+                                                    to: 1
+                                                    duration: 320
+                                                    easing.type: Easing.InOutSine
+                                                }
+                                                NumberAnimation {
+                                                    to: 0.3
+                                                    duration: 320
+                                                    easing.type: Easing.InOutSine
+                                                }
+                                                PauseAnimation {
+                                                    duration: (2 - index) * 160 + 200
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

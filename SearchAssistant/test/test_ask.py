@@ -194,6 +194,18 @@ def test_cli_events():
             assert str(e) == "boom", (provider, e)
 
 
+def test_cli_stream_steps():
+    lines = [{"type": "item.completed", "item": {"type": "agent_message", "text": "Let me check."}},
+             {"type": "item.completed", "item": {"type": "agent_message", "text": "It's 42."}}]
+    script = "".join(f"print({json.dumps(json.dumps(l))})\n" for l in lines)
+    real, ask.cli_command = ask.cli_command, lambda *a: [sys.executable, "-c", script]
+    try:
+        deltas = [e["delta"] for e in ask.cli_stream("codex", "", "q?", "") if "delta" in e]
+    finally:
+        ask.cli_command = real
+    assert "".join(deltas) == "Let me check.\n\nIt's 42.", deltas
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

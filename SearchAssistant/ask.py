@@ -315,6 +315,9 @@ def cli_stream(provider, model, prompt, session, effort=""):
     try:
         for line in proc.stdout:
             for ev in cli_events(provider, line):
+                # Codex and opencode send each step's text whole: keep steps apart as paragraphs.
+                if answered and "delta" in ev and provider != "claude":
+                    ev = {"delta": "\n\n" + ev["delta"]}
                 answered = answered or "delta" in ev
                 yield ev
         proc.wait()
