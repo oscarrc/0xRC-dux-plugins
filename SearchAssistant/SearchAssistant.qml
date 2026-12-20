@@ -516,12 +516,12 @@ Item {
 
                         Item {
                             width: parent.width
-                            height: Math.max(Theme.iconSize, hintText.implicitHeight)
+                            height: Math.max(Theme.iconSizeSmall, hintText.implicitHeight)
 
                             DIcon {
                                 id: headerIcon
                                 name: "smart_toy"
-                                size: Theme.iconSize
+                                size: Theme.iconSizeSmall
                                 color: Theme.primary
                                 anchors.verticalCenter: parent.verticalCenter
                             }
